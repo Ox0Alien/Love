@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>A Love Note</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@1&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+  :root {
+    --bg: #000;
+    --line: rgba(255, 255, 255, .09);
+    --pink: #ff6bb0;
+    --pink-soft: #ffb3d6;
+    --muted: #b87a98;
+    --script: #ffdcec;
+    --serif: "Instrument Serif", Georgia, "Times New Roman", serif;
+    --sans: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    color-scheme: dark;
+  }
+  html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+  html, body { height: 100%; margin: 0; background: var(--bg); }
+  body { font-family: var(--sans); color: var(--pink-soft); overflow: hidden; }
+  .page {
+    height: 100%; max-width: 920px; margin: 0 auto; padding: 0 20px;
+    display: flex; flex-direction: column; box-sizing: border-box;
+  }
+  .bar {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 18px 0; border-bottom: 1px solid var(--line);
+    font-size: 11px; letter-spacing: .24em; text-transform: uppercase; color: var(--muted);
+  }
+  .bar .brand { display: flex; align-items: center; gap: 10px; }
+  .bar svg { width: 14px; height: 14px; fill: none; stroke: var(--pink); stroke-width: 1.6; }
+  @media (max-width: 480px) { .bar { font-size: 10px; letter-spacing: .14em; gap: 10px; } }
+  .stage { position: relative; flex: 1; min-height: 320px; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .core {
+    position: absolute; left: 50%; top: 50%; text-align: center; white-space: nowrap;
+    transform: translate(-50%, -50%); pointer-events: none; user-select: none;
+  }
+  .core h1 {
+    margin: 0; font-family: var(--serif); font-style: italic; font-weight: 400;
+    line-height: 1; color: var(--script);
+    text-shadow: 0 0 18px rgba(255, 90, 160, .45);
+  }
+  .core p {
+    margin: .9em 0 0; font-size: 10px; letter-spacing: .3em; text-transform: uppercase; color: var(--muted);
+  }
+  .ctl { display: flex; justify-content: center; padding: 6px 0 18px; }
+  .ctl button {
+    font: 500 12px var(--sans); color: var(--pink-soft); cursor: pointer;
+    background: rgba(255, 107, 176, .06); border: 1px solid rgba(255, 107, 176, .32);
+    border-radius: 999px; padding: 9px 18px; display: flex; align-items: center; gap: 9px;
+  }
+  .ctl button::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--pink); }
+  .ctl button:hover { background: rgba(255, 107, 176, .13); }
+  .ctl button:focus-visible { outline: 2px solid var(--pink); outline-offset: 3px; }
+  .foot {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 16px 0 22px; border-top: 1px solid var(--line);
+  }
+  .foot span { font-family: var(--serif); font-style: italic; font-size: 24px; color: #f4d3e4; }
+  .foot svg { width: 16px; height: 16px; fill: var(--pink); opacity: .75; }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="bar">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.7 4.8 6.2 4.8c2.2 0 3.6 1.2 5.8 3.6 2.2-2.4 3.6-3.6 5.8-3.6 3.5 0 5.3 3.6 3.8 7C19.5 16.4 12 21 12 21z"/></svg>
+      <span>A love note to: My Princess</span>
+    </div>
+    <span>To: <span style="text-transform:none">Марeиам</span></span>
+  </header>
+
+  <section class="stage">
+    <canvas id="c" aria-hidden="true"></canvas>
+    <div class="core" id="core">
+      <h1 id="line">I love you.</h1>
+      <p>In every heartbeat</p>
+    </div>
+  </section>
+
+  <div class="ctl"><button id="toggle" type="button" aria-pressed="false">Pause motion</button></div>
+
+  <footer class="foot">
+    <span>Yours, always.</span>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8z"/></svg>
+  </footer>
+</main>
+<script>
+(function () {
+  var stage = document.querySelector('.stage');
+  var canvas = document.getElementById('c');
+  var ctx = canvas.getContext('2d');
+  var core = document.getElementById('core');
+  var line = document.getElementById('line');
+  var btn = document.getElementById('toggle');
+  var W = 0, H = 0, R = 10, dpr = 1, rings = [], sparks = [];
+  var SANS = '"Space Grotesk", "Segoe UI", system-ui, sans-serif';
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var paused = reduce, clock = 0, last = 0;
+  var SPEED = 0.034, BEAT = 1.15;
+
+  // Ring settings, outer to inner: radius, font scale, opacity, colour, glow
+  var CFG = [
+    { r: 1.00, f: 1.00, a: 1.00, c: '#ff6bb0', g: 10 },
+    { r: 0.85, f: 0.84, a: 0.80, c: '#e0649f', g: 5 },
+    { r: 0.71, f: 0.70, a: 0.60, c: '#b4507f', g: 0 },
+    { r: 0.58, f: 0.58, a: 0.45, c: '#8f4468', g: 0 }
+  ];
+
+  // Heart outline resampled at equal arc-length steps
+  var raw = [], cum = [0], S = 1024, i, j = 0;
+  for (i = 0; i <= 2048; i++) {
+    var t = i / 2048 * Math.PI * 2;
+    raw.push([
+      16 * Math.pow(Math.sin(t), 3),
+      -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t) + 2.5)
+    ]);
+    if (i > 0) cum.push(cum[i - 1] + Math.hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1]));
+  }
+  var L0 = cum[cum.length - 1], base = [];
+  for (i = 0; i < S; i++) {
+    var target = i / S * L0;
+    while (cum[j + 1] < target) j++;
+    var f = (target - cum[j]) / (cum[j + 1] - cum[j]);
+    base.push([raw[j][0] + (raw[j + 1][0] - raw[j][0]) * f, raw[j][1] + (raw[j + 1][1] - raw[j][1]) * f]);
+  }
+  // Round off the sharp points (top notch and bottom tip) so words glide through them
+  var sm = base, pass, dd;
+  for (pass = 0; pass < 2; pass++) {
+    var nx = [];
+    for (i = 0; i < S; i++) {
+      var sx = 0, sy = 0, q2;
+      for (dd = -30; dd <= 30; dd++) { q2 = sm[(i + dd + S) % S]; sx += q2[0]; sy += q2[1]; }
+      nx.push([sx / 61, sy / 61]);
+    }
+    sm = nx;
+  }
+  var cm = [0], pa, pb;
+  for (i = 1; i <= S; i++) {
+    pa = sm[i % S]; pb = sm[i - 1];
+    cm.push(cm[i - 1] + Math.hypot(pa[0] - pb[0], pa[1] - pb[1]));
+  }
+  var L = cm[S], path = [], jj = 0;
+  for (i = 0; i < S; i++) {
+    var tg = i / S * L;
+    while (cm[jj + 1] < tg) jj++;
+    var ff = (tg - cm[jj]) / (cm[jj + 1] - cm[jj]);
+    pa = sm[jj]; pb = sm[(jj + 1) % S];
+    path.push([pa[0] + (pb[0] - pa[0]) * ff, pa[1] + (pb[1] - pa[1]) * ff]);
+  }
+  function at(u) {
+    var p = u * S, a = Math.floor(p) % S, b = (a + 1) % S, g = p - Math.floor(p);
+    return [path[a][0] + (path[b][0] - path[a][0]) * g, path[a][1] + (path[b][1] - path[a][1]) * g];
+  }
+
+  function build() {
+    rings = [];
+    CFG.forEach(function (cfg, k) {
+      var fs = Math.max(8.5, R * 0.8) * cfg.f;
+      ctx.font = '600 ' + fs + 'px ' + SANS;
+      var wa = ctx.measureText('love you').width, wb = ctx.measureText('I love you').width;
+      var avg = (wa * 2 + wb) / 3, gap = fs * 1.25;
+      var n = Math.max(6, Math.floor(cfg.r * L * R / (avg + gap)));
+      var words = [];
+      for (var w = 0; w < n; w++) words.push(w % 3 === 2 ? 'I love you' : 'love you');
+      rings.push({ cfg: cfg, fs: fs, n: n, words: words, off: k * 0.11 });
+    });
+  }
+
+  function fitCore() {
+    var probe = document.createElement('canvas').getContext('2d');
+    probe.font = 'italic 100px "Instrument Serif", Georgia, serif';
+    var w100 = probe.measureText('I love you.').width || 380;
+    line.style.fontSize = (32 * R * 0.42 / (w100 / 100)).toFixed(1) + 'px';
+  }
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = stage.clientWidth; H = stage.clientHeight;
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    R = Math.min(W * 0.92 / 32, H * 0.94 / 29);
+    sparks = [];
+    for (var s = 0; s < 46; s++) {
+      sparks.push({ x: Math.random() * W, y: Math.random() * H, r: 0.5 + Math.random() * 1.1, p: Math.random() * 6.28, v: 0.4 + Math.random() * 0.9 });
+    }
+    build(); fitCore();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+  if (document.fonts && document.fonts.load) {
+    Promise.all([
+      document.fonts.load('italic 40px "Instrument Serif"'),
+      document.fonts.load('600 14px "Space Grotesk"')
+    ]).then(resize).catch(function () {});
+  }
+
+  btn.addEventListener('click', function () {
+    paused = !paused;
+    btn.textContent = paused ? 'Play motion' : 'Pause motion';
+    btn.setAttribute('aria-pressed', String(paused));
+  });
+  if (paused) { btn.textContent = 'Play motion'; btn.setAttribute('aria-pressed', 'true'); }
+
+  function bump(p, c, w) { var d = (p - c) / w; return Math.exp(-d * d); }
+
+  function frame(ms) {
+    var now = ms / 1000;
+    if (!paused) clock += Math.min(0.05, now - last);
+    last = now;
+    var p = (clock % BEAT) / BEAT;
+    var beat = 1 + 0.04 * bump(p, 0.12, 0.06) + 0.028 * bump(p, 0.34, 0.06);
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    // faint drifting sparks
+    ctx.shadowBlur = 0;
+    for (var s = 0; s < sparks.length; s++) {
+      var sp = sparks[s];
+      var tw = 0.25 + 0.45 * (0.5 + 0.5 * Math.sin(clock * sp.v + sp.p));
+      ctx.globalAlpha = tw;
+      ctx.fillStyle = '#ff7fb8';
+      ctx.beginPath(); ctx.arc(sp.x, (sp.y - clock * 3 * sp.v + H * 4) % H, sp.r, 0, 6.283); ctx.fill();
+    }
+
+    ctx.save();
+    ctx.translate(W / 2, H / 2);
+    ctx.scale(beat, beat);
+
+    // soft dark-pink fill inside the heart
+    ctx.globalAlpha = 1;
+    var gr = ctx.createRadialGradient(0, 0, 0, 0, 0, 17 * R);
+    gr.addColorStop(0, 'rgba(70, 12, 40, .55)');
+    gr.addColorStop(1, 'rgba(30, 4, 18, .2)');
+    ctx.fillStyle = gr;
+    ctx.beginPath();
+    for (var q = 0; q <= 160; q++) {
+      var hp = at((q % 160) / 160);
+      if (q === 0) ctx.moveTo(hp[0] * R, hp[1] * R); else ctx.lineTo(hp[0] * R, hp[1] * R);
+    }
+    ctx.closePath(); ctx.fill();
+
+    // words circling along the heart outline
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (var a = 0; a < rings.length; a++) {
+      var ring = rings[a], cfg = ring.cfg;
+      ctx.font = '600 ' + ring.fs + 'px ' + SANS;
+      ctx.fillStyle = cfg.c;
+      ctx.globalAlpha = cfg.a;
+      ctx.shadowColor = cfg.c;
+      ctx.shadowBlur = cfg.g;
+      for (var b = 0; b < ring.n; b++) {
+        var u = (((b / ring.n + ring.off + clock * SPEED) % 1) + 1) % 1;
+        var p0 = at(u), p1 = at((u + 0.02) % 1), p2 = at((u + 0.98) % 1);
+        ctx.save();
+        ctx.translate(p0[0] * cfg.r * R, p0[1] * cfg.r * R);
+        ctx.rotate(Math.atan2(p1[1] - p2[1], p1[0] - p2[0]));
+        ctx.fillText(ring.words[b], 0, 0);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+
+    core.style.transform = 'translate(-50%, -50%) scale(' + (1 + (beat - 1) * 0.7).toFixed(4) + ')';
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
